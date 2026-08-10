@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>シンプルタイマー</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f5f7fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #f5f7fb;
+    }
+
+    main {
+      width: min(100%, 480px);
+      padding: clamp(28px, 8vw, 52px);
+      text-align: center;
+      background: #fff;
+      border: 1px solid #e5e9f2;
+      border-radius: 24px;
+      box-shadow: 0 18px 50px rgb(31 45 74 / 10%);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: .16em;
+      color: #69738a;
+    }
+
+    #display {
+      margin: 20px 0 10px;
+      font-size: clamp(4rem, 19vw, 6.5rem);
+      font-weight: 750;
+      line-height: 1;
+      letter-spacing: -.06em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #status {
+      min-height: 1.5em;
+      margin: 0 0 30px;
+      color: #69738a;
+      font-weight: 600;
+    }
+
+    .field {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    label { font-weight: 650; }
+
+    input {
+      width: 92px;
+      padding: 10px 12px;
+      border: 1px solid #cbd2df;
+      border-radius: 10px;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    input:focus-visible, button:focus-visible {
+      outline: 3px solid rgb(49 98 232 / 28%);
+      outline-offset: 2px;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    button {
+      min-height: 46px;
+      border: 0;
+      border-radius: 11px;
+      padding: 10px 8px;
+      font: inherit;
+      font-weight: 700;
+      color: #283248;
+      background: #edf0f6;
+      cursor: pointer;
+      transition: transform .15s ease, filter .15s ease;
+    }
+
+    button:hover { filter: brightness(.96); }
+    button:active { transform: translateY(1px); }
+    #start { color: #fff; background: #3162e8; }
+
+    @media (max-width: 390px) {
+      body { padding: 14px; }
+      main { padding: 32px 20px; }
+      .buttons { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>COUNTDOWN TIMER</h1>
+    <div id="display" role="timer" aria-live="off">05:00</div>
+    <p id="status" role="status" aria-live="polite">時間を設定してスタート</p>
+
+    <div class="field">
+      <label for="minutes">時間</label>
+      <input id="minutes" type="number" value="5" min="0.01" step="1" inputmode="decimal">
+      <span>分</span>
+    </div>
+
+    <div class="buttons">
+      <button id="start" type="button">スタート</button>
+      <button id="pause" type="button">一時停止</button>
+      <button id="reset" type="button">リセット</button>
+    </div>
+  </main>
+
+  <script>
+    const display = document.querySelector('#display');
+    const status = document.querySelector('#status');
+    const minutesInput = document.querySelector('#minutes');
+    const startButton = document.querySelector('#start');
+    const pauseButton = document.querySelector('#pause');
+    const resetButton = document.querySelector('#reset');
+
+    let remainingSeconds = toSeconds(minutesInput.value);
+    let intervalId = null;
+    let hasStarted = false;
+
+    function toSeconds(value) {
+      const minutes = Number(value);
+      return Number.isFinite(minutes) && minutes > 0 ? Math.ceil(minutes * 60) : 0;
+    }
+
+    function updateDisplay() {
+      const minutes = Math.floor(remainingSeconds / 60);
+      const seconds = remainingSeconds % 60;
+      display.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      document.title = `${display.textContent}｜シンプルタイマー`;
+    }
+
+    function stopInterval() {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+    }
+
+    function playCompletionSound() {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = 660;
+      gain.gain.setValueAtTime(0.12, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.35);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.35);
+    }
+
+    function complete() {
+      stopInterval();
+      remainingSeconds = 0;
+      updateDisplay();
+      status.textContent = '完了しました！';
+      hasStarted = false;
+      playCompletionSound();
+    }
+
+    function startTimer() {
+      stopInterval();
+
+      if (!hasStarted) {
+        remainingSeconds = toSeconds(minutesInput.value);
+        if (remainingSeconds === 0) {
+          status.textContent = '0より大きい時間を入力してください';
+          return;
+        }
+        hasStarted = true;
+        updateDisplay();
+      }
+
+      status.textContent = 'カウント中';
+      intervalId = setInterval(() => {
+        remainingSeconds -= 1;
+        updateDisplay();
+        if (remainingSeconds <= 0) complete();
+      }, 1000);
+    }
+
+    function pauseTimer() {
+      if (intervalId === null) return;
+      stopInterval();
+      status.textContent = '一時停止中';
+    }
+
+    function resetTimer() {
+      stopInterval();
+      hasStarted = false;
+      remainingSeconds = toSeconds(minutesInput.value);
+      updateDisplay();
+      status.textContent = '時間を設定してスタート';
+    }
+
+    minutesInput.addEventListener('input', () => {
+      if (!hasStarted) {
+        remainingSeconds = toSeconds(minutesInput.value);
+        updateDisplay();
+      }
+    });
+    startButton.addEventListener('click', startTimer);
+    pauseButton.addEventListener('click', pauseTimer);
+    resetButton.addEventListener('click', resetTimer);
+    updateDisplay();
+  </script>
+</body>
+</html>
